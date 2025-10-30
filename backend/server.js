@@ -7,6 +7,7 @@ import bcrypt from "bcrypt";
 import multer from "multer";
 import { fileURLToPath } from "url";
 import { dirname } from "path";
+import fs from "fs";
 
 import { handleSignupRequest } from "./signupHandler.js";
 import {
@@ -19,6 +20,7 @@ import {
   revokeAccess,
   reinstateRequest,
 } from "./adminHandler.js";
+import { collectLocalData } from "./dataHandler.js";
 
 dotenv.config();
 
@@ -28,9 +30,26 @@ const __dirname = dirname(__filename);
 
 // Express setup
 const app = express();
-const PORT = process.env.PORT || 5000;
-app.use(express.json());
-app.use(cors({ origin: "http://localhost:3000", credentials: true }));
+
+// CORS middleware - must be before routes
+const FRONTEND_ORIGIN = process.env.FRONTEND_ORIGIN || 'http://localhost:3000';
+
+app.use((req, res, next) => {
+  const origin = req.headers.origin;
+  // allow only the intended origin in dev
+  if (origin === FRONTEND_ORIGIN) {
+    res.setHeader('Access-Control-Allow-Origin', origin);
+    res.setHeader('Vary', 'Origin');
+    res.setHeader('Access-Control-Allow-Credentials', 'true');
+  }
+  res.setHeader('Access-Control-Allow-Methods', 'GET,POST,PUT,PATCH,DELETE,OPTIONS');
+  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-Requested-With');
+  if (req.method === 'OPTIONS') return res.sendStatus(204);
+  next();
+});
+
+// JSON parsing middleware
+app.use(express.json({ limit: '2mb' }));
 
 // MongoDB connection
 mongoose
@@ -55,6 +74,9 @@ const upload = multer({ storage });
 // ----------------------
 // Routes
 // ----------------------
+
+// Health check
+app.get('/health', (_req, res) => res.json({ ok: true }));
 
 // Root
 app.get("/", (req, res) => res.send("🍎 Appleverse API is running!"));
@@ -89,8 +111,96 @@ app.post("/admins/reject", rejectRequest);
 app.post("/admins/revoke", revokeAccess);
 app.post("/admins/reinstate", reinstateRequest);
 
-// Serve images
-app.use("/images", express.static(path.join(__dirname, "images")));
+// Varieties endpoint - fetches from local data files
+app.get("/api/varieties", async (req, res) => {
+  try {
+    console.log("📥 /api/varieties requested");
+    const searchTerm = (req.query.search || "").trim();
+    let data = collectLocalData();
+    
+    // Filter by search term if provided
+    if (searchTerm) {
+      const rx = new RegExp(searchTerm.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "i");
+      data = data.filter(row => 
+        (row.ACNO && rx.test(row.ACNO)) ||
+        (row.ACCESSION && rx.test(row.ACCESSION)) ||
+        (row.CULTIVAR_NAME && rx.test(row.CULTIVAR_NAME)) ||
+        (row.E_ORIGIN_CITY && rx.test(row.E_ORIGIN_CITY)) ||
+        (row.E_PEDIGREE && rx.test(row.E_PEDIGREE))
+      );
+      console.log(`🔍 Filtered to ${data.length} records by search: "${searchTerm}"`);
+    }
+    
+    console.log(`✅ Returning ${data.length} records`);
+    res.json(Array.isArray(data) ? data : []);
+  } catch (error) {
+    console.error("❌ Error fetching varieties:", error.message);
+    res.json([]);
+  }
+});
 
-// Start server
-app.listen(PORT, () => console.log(`🚀 Server running on http://localhost:${PORT}`));
+// Suggestions endpoint for autocomplete
+app.get("/api/suggest", async (req, res) => {
+  try {
+    const q = (req.query.q || "").trim();
+    if (!q) return res.json([]);
+
+    const rx = new RegExp(q.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "i");
+    const allData = collectLocalData();
+    
+    const seen = new Set();
+    const suggestions = [];
+
+    // Helper to add unique suggestions
+    const pick = (label, value, kind) => {
+      if (!value) return;
+      const key = `${kind}:${value}`.toLowerCase();
+      if (seen.has(key)) return;
+      seen.add(key);
+      suggestions.push({ label, value, kind });
+    };
+
+    // Filter and collect suggestions
+    for (const row of allData) {
+      const matches = (row.ACNO && rx.test(row.ACNO)) ||
+                     (row.ACCESSION && rx.test(row.ACCESSION)) ||
+                     (row.CULTIVAR_NAME && rx.test(row.CULTIVAR_NAME)) ||
+                     (row.E_ORIGIN_CITY && rx.test(row.E_ORIGIN_CITY)) ||
+                     (row.E_PEDIGREE && rx.test(row.E_PEDIGREE));
+      
+      if (matches) {
+        pick(row.CULTIVAR_NAME, row.CULTIVAR_NAME, "cultivar");
+        pick(row.ACCESSION, row.ACCESSION, "accession");
+        pick(String(row.ACNO), String(row.ACNO), "acno");
+        pick(row.E_ORIGIN_CITY, row.E_ORIGIN_CITY, "city");
+        pick(row.E_PEDIGREE, row.E_PEDIGREE, "pedigree");
+        if (suggestions.length >= 24) break;
+      }
+    }
+
+    res.json(suggestions.slice(0, 8));
+  } catch (err) {
+    console.error("suggest error:", err);
+    res.status(500).json({ error: "Server error" });
+  }
+});
+
+// Serve images from both possible locations
+const imgDir1 = path.join(__dirname, 'data', 'images'); // backend/data/images
+const imgDir2 = path.join(__dirname, 'images');         // backend/images
+
+app.use('/images', (req, res, next) => {
+  express.static(imgDir1, { fallthrough: true })(req, res, (err) => {
+    if (err) return next(err);
+    express.static(imgDir2, { fallthrough: true })(req, res, next);
+  });
+});
+
+// Also serve data folder for any files there
+app.use("/data", express.static(path.join(__dirname, "data")));
+
+// Start server - Use 5001 to avoid macOS AirTunes on 5000
+const PORT = Number(process.env.PORT) || 5001;
+app.listen(PORT, () => {
+  console.log(`Server running on http://localhost:${PORT}`);
+});

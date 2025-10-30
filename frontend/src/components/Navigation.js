@@ -1,25 +1,24 @@
-import React, { useState } from 'react';
+import React from 'react';
 import { Apple, Home, Package, Info, LogIn, PlusCircle } from 'lucide-react';
-import { useNavigate } from 'react-router-dom';
+import { NavLink, useLocation, useNavigate } from 'react-router-dom';
 
 const Navigation = () => {
-  const [activeTab, setActiveTab] = useState('home');
   const navigate = useNavigate();
+  const { pathname } = useLocation();
+
+  // Helper to check if a path is active
+  const isActivePath = (target) => {
+    if (target === '/') return pathname === '/' || pathname === '/home';
+    // treat subroutes like /library/123 as active for /library
+    return pathname === target || pathname.startsWith(target + '/');
+  };
 
   const tabs = [
     { id: 'home', label: 'Home', icon: Home, route: '/' },
     { id: 'library', label: 'Library', icon: Package, route: '/library' },
-    { id: 'blogs', label: 'Blogs', icon: PlusCircle, route: '/blogs' }, // ✅ Updated label & route
+    { id: 'blogs', label: 'Blogs', icon: PlusCircle, route: '/blogs' },
     { id: 'about', label: 'About', icon: Info, route: '/about' },
   ];
-
-  const handleTabClick = (tab) => {
-    setActiveTab(tab.id);
-    if (tab.route) {
-      navigate(tab.route);
-    }
-    console.log(`Navigating to: ${tab.id}`);
-  };
 
   const handleSignupLogin = () => {
     navigate('/signup-login');
@@ -38,15 +37,18 @@ const Navigation = () => {
         <div className="nav-tabs">
           {tabs.map((tab) => {
             const IconComponent = tab.icon;
+            const isActive = isActivePath(tab.route);
             return (
-              <button
+              <NavLink
                 key={tab.id}
-                className={`nav-tab ${activeTab === tab.id ? 'active' : ''}`}
-                onClick={() => handleTabClick(tab)}
+                to={tab.route}
+                end={tab.route === '/'}
+                className={`nav-tab ${isActive ? 'active' : ''}`}
+                aria-current={isActive ? 'page' : undefined}
               >
                 <IconComponent size={18} />
                 <span>{tab.label}</span>
-              </button>
+              </NavLink>
             );
           })}
         </div>

@@ -1,18 +1,23 @@
-import React, { useState } from 'react';
-import { BrowserRouter as Router, Routes, Route } from 'react-router-dom';
-import Navigation from './components/Navigation';
-import HeroSection from './components/HeroSection';
-import SearchSection from './components/SearchSection';
-import FeaturesGrid from './components/FeaturesGrid';
-import AdvancedFilters from './components/AdvancedFilters';
-import SearchResults from './components/SearchResults';
-import TemplateCreator from './components/TemplateCreator';
-import TreeScrollPage from './components/TreeScrollPage';
-import AdminDashboard from './components/AdminDashboard';
-import Footer from './components/Footer';
-import CreateApple from './pages/CreateApple';
+import React, { useState } from "react";
+import { BrowserRouter as Router, Routes, Route } from "react-router-dom";
+
+import Navigation from "./components/Navigation";
+import HeroSection from "./components/HeroSection";
+import SearchSection from "./components/SearchSection";
+import FeaturesGrid from "./components/FeaturesGrid";
+import AdvancedFilters from "./components/AdvancedFilters";
+import SearchResults from "./components/SearchResults";
+import TemplateCreator from "./components/TemplateCreator";
+import TreeScrollPage from "./components/TreeScrollPage";
+import AdminDashboard from "./components/AdminDashboard";
+import Footer from "./components/Footer";
+
+import CreateApple from "./pages/CreateApple";
 import SignupLogin from "./pages/SignupLogin";
-import './App.css';
+import LibraryV2 from "./pages/LibraryV2"; // ✅ new page you created
+import Blogs from "./pages/Blogs";
+
+import "./App.css";
 
 function App() {
   const [showAdvancedFilters, setShowAdvancedFilters] = useState(false);
@@ -150,6 +155,12 @@ function App() {
       />
 
       <Routes>
+
+        {/* ✅ New Library Page */}
+        <Route path="/library" element={<LibraryV2 />} />
+        
+        {/* ✅ Blogs Page */}
+        <Route path="/blogs" element={<Blogs />} />
         
         {/* ✅ Signup/Login Page */}
         <Route path="/signup-login" element={<SignupLogin setIsAdmin={setIsAdmin} />} />
